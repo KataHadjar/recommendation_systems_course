@@ -1,0 +1,11 @@
+data/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+*.parquet
+*.feather
+*.pkl
+*.joblib
