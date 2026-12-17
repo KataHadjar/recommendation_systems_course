@@ -13,7 +13,7 @@ from sklearn.linear_model import LogisticRegression
 
 
 def build_text_tfidf(meta_path: str | Path, item_ids: np.ndarray, cache_dir: str | Path, batch_size: int = 500):
-    """Build memory-bounded sparse hashed word TF-IDF features."""
+
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_path = cache_dir / "item_tfidf_700_2pow16.npz"
@@ -32,7 +32,7 @@ def build_text_tfidf(meta_path: str | Path, item_ids: np.ndarray, cache_dir: str
             idx = int(np.searchsorted(item_ids, raw_id))
             if idx >= len(item_ids) or item_ids[idx] != raw_id:
                 continue
-            # A short prefix and compact hashing space bound sparse-matrix memory.
+
             title = row.get("title") or ""
             content = (row.get("content") or "")[:700]
             batch_text.append(f"{title} {content}")
@@ -65,7 +65,6 @@ def gzip_open_text(path):
     import gzip
     import sys
 
-    # Article bodies in item_meta.gz can exceed csv's 128 KiB default.
     csv.field_size_limit(sys.maxsize)
     stream = gzip.open(path, "rt", encoding="utf-8", newline="")
     return _DictReaderContext(stream)
@@ -86,7 +85,6 @@ class _DictReaderContext:
 
 def build_i2i(item_embeddings: np.ndarray, top_k: int = 100, ef_search: int = 128,
               active_items: np.ndarray | None = None):
-    """Approximate cosine-neighbour lists for warm items using FAISS HNSW."""
     vectors = np.asarray(item_embeddings, dtype=np.float32).copy()
     active = np.arange(len(vectors), dtype=np.int32) if active_items is None else np.flatnonzero(active_items).astype(np.int32)
     if active.size == 0:
@@ -113,7 +111,6 @@ def build_i2i(item_embeddings: np.ndarray, top_k: int = 100, ef_search: int = 12
 
 
 def pair_features(sources, candidates, text_tfidf, item_embeddings, popularity):
-    """Features for an item pair: text cosine, graph cosine and candidate popularity."""
     sources = np.asarray(sources, dtype=np.int32)
     candidates = np.asarray(candidates, dtype=np.int32)
     text_sim = np.asarray(text_tfidf[sources].multiply(text_tfidf[candidates]).sum(axis=1)).ravel()
@@ -123,11 +120,6 @@ def pair_features(sources, candidates, text_tfidf, item_embeddings, popularity):
 
 
 def fit_relevance(neighbors, text_tfidf, item_embeddings, popularity, seed=42):
-    """Train a pair classifier from source-wise pseudo-labels based on text TF-IDF.
-
-    For each source, the most text-similar candidate quartile is pseudo-positive,
-    the least similar quartile pseudo-negative; middle pairs are left unlabeled.
-    """
     valid = neighbors >= 0
     sources = np.broadcast_to(np.arange(len(neighbors))[:, None], neighbors.shape)[valid]
     candidates = neighbors[valid]
@@ -135,9 +127,9 @@ def fit_relevance(neighbors, text_tfidf, item_embeddings, popularity, seed=42):
     normalized_embeddings /= np.maximum(
         np.linalg.norm(normalized_embeddings, axis=1, keepdims=True), 1e-12
     )
-    # Sparse row-gather and elementwise multiplication can briefly duplicate
-    # large parts of the TF-IDF matrix. Bound those temporaries by scoring pairs
-    # in chunks rather than materializing all 10M+ edges at once.
+
+
+    
     x = np.empty((len(candidates), 3), dtype=np.float32)
     for start in range(0, len(candidates), 100_000):
         end = min(start + 100_000, len(candidates))
@@ -171,7 +163,6 @@ def fit_relevance(neighbors, text_tfidf, item_embeddings, popularity, seed=42):
 
 
 def filter_i2i(neighbors, relevance, threshold: float = 0.5):
-    """Remove invalid and low-relevance candidates while preserving list order."""
     filtered = []
     for ids, scores in zip(neighbors, relevance):
         keep = (ids >= 0) & np.isfinite(scores) & (scores >= threshold)

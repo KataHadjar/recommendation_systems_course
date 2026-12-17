@@ -29,13 +29,10 @@ def _label_map(csr, user):
 def _limited_seeds(seeds, limit):
     if limit is None or len(seeds) <= limit:
         return seeds
-    # Spread anchors across the sorted item IDs instead of always taking the
-    # lowest-ID objects from a long history.
     return seeds[np.linspace(0, len(seeds) - 1, num=limit, dtype=np.int64)]
 
 
 def filter_i2i_positions(neighbors, relevance, threshold: float = 0.5):
-    """Return original row positions retained by the relevance threshold."""
     valid = (neighbors >= 0) & np.isfinite(relevance) & (relevance >= threshold)
     return [np.flatnonzero(row).astype(np.uint8) for row in valid]
 
@@ -62,7 +59,6 @@ def _user_pair_rows(user, history, filtered_neighbors, filtered_positions,
 
 
 def _aggregate_pair_rows(candidates, pair_rows, attractiveness, popularity):
-    """Aggregate pair scores into one fixed feature row per user candidate."""
     unique_candidates, inverse = np.unique(candidates, return_inverse=True)
     counts = np.bincount(inverse, minlength=len(unique_candidates)).astype(np.float32)
     relevance = pair_rows[:, 3]
@@ -95,11 +91,6 @@ def fit_attractiveness(
     max_examples=2_000_000,
     seed=42,
 ):
-    """Fit a classifier for candidate interest using explicit 0/1 ratings.
-
-    Training rows are (user, positive history item, generated candidate) pairs;
-    labels are that user's observed rating for the candidate in attr_train.
-    """
     n_users, n_items = data.n_users, len(data.item_ids)
     history = _csr(data, "history", n_users, n_items, positives_only=True)
     labels = _csr(data, split, n_users, n_items)
@@ -146,7 +137,6 @@ def fit_final_ranker(
     max_examples=2_000_000,
     seed=42,
 ):
-    """Train the final gradient-boosted user-candidate ranker."""
     n_users, n_items = data.n_users, len(data.item_ids)
     history = _csr(data, "history", n_users, n_items, positives_only=True)
     labels = _csr(data, split, n_users, n_items)
@@ -156,7 +146,7 @@ def fit_final_ranker(
         start, end = history.indptr[user:user + 2]
         if end - start == 0:
             continue
-        # Bound work for unusually long histories; order is deterministic.
+
         observed = _label_map(labels, user)
         if not observed:
             continue
@@ -204,7 +194,6 @@ def user_candidate_scores(
             user, positive_history, filtered_neighbors, filtered_positions, edge_x,
             relevance, max_seeds_per_user, original_neighbors,
         )
-        # `_user_pair_rows` does not apply the seen-item mask; discard before scoring.
         keep = np.asarray([candidate not in seen for candidate in pair_candidates], dtype=bool)
         if keep.any():
             pair_matrix = pair_rows[keep]
@@ -221,7 +210,6 @@ def user_candidate_scores(
 
 
 def ranking_metrics(scored_users, k=10, data=None, split=None):
-    """Macro Recall@k and NDCG@k; empty candidate lists score zero."""
     recalls, ndcgs = [], []
     n_targets = 0
     unknown_by_user = np.zeros(data.n_users, dtype=np.int64) if data is not None else None
@@ -250,7 +238,6 @@ def ranking_metrics(scored_users, k=10, data=None, split=None):
 
 
 def candidate_recall(data, split, neighbors, filtered_neighbors, max_seeds_per_user=20, limit=100):
-    """Macro recall among the first `limit` unique, unseen user candidates."""
     n_users, n_items = data.n_users, len(data.item_ids)
     history = _csr(data, "history", n_users, n_items)
     positive_history = _csr(data, "history", n_users, n_items, positives_only=True)
@@ -292,7 +279,6 @@ def candidate_recall(data, split, neighbors, filtered_neighbors, max_seeds_per_u
 
 def grouped_pair_ndcg(data, original_neighbors, filtered_neighbors, filtered_positions, edge_x, relevance,
                       attractiveness, split="valid", max_seeds_per_user=20, k=10):
-    """Compare relevance and attractiveness in identical (user, source) groups."""
     n_users, n_items = data.n_users, len(data.item_ids)
     history = _csr(data, "history", n_users, n_items, positives_only=True)
     labels = _csr(data, split, n_users, n_items)
@@ -345,7 +331,6 @@ def grouped_pair_ndcg(data, original_neighbors, filtered_neighbors, filtered_pos
 
 
 def popularity_baseline(data, popularity, k=10):
-    """Top-k global-popularity list per user, excluding the user's history."""
     n_users, n_items = data.n_users, len(data.item_ids)
     history = _csr(data, "history", n_users, n_items, positives_only=False)
     order = np.argsort(-popularity)
@@ -366,7 +351,6 @@ def popularity_baseline(data, popularity, k=10):
 
 
 def attach_targets(scored_users, data, split):
-    """Attach ground truth in place after recommendations have already been scored."""
     labels = _csr(data, split, data.n_users, len(data.item_ids))
     for index, (user, candidates, rel, attr, scores, _) in enumerate(scored_users):
         start, end = labels.indptr[user:user + 2]

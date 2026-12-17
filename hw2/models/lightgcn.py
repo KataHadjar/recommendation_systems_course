@@ -21,7 +21,6 @@ class LightGCN(nn.Module):
         self.register_buffer("adjacency", torch.empty(0), persistent=False)
 
     def set_interactions(self, users: np.ndarray, items: np.ndarray, device: torch.device) -> None:
-        """Create the symmetrically normalized user-item graph adjacency."""
         rows = np.concatenate([users, self.n_users + items]).astype(np.int64)
         cols = np.concatenate([self.n_users + items, users]).astype(np.int64)
         values = np.ones(rows.size, dtype=np.float32)
@@ -77,7 +76,6 @@ def fit_lightgcn(
     seed: int = 42,
     device: str | None = None,
 ) -> tuple[LightGCN, np.ndarray, np.ndarray]:
-    """Fit BPR on positive history edges and return user/item embeddings."""
     if users.size == 0:
         raise ValueError("No positive history interactions available for LightGCN.")
     torch.manual_seed(seed)
@@ -111,9 +109,6 @@ def fit_lightgcn(
             batch_neg[collisions] = rng.integers(0, n_items, size=int(collisions.sum()))
             collisions = np.asarray(positive_graph[batch_users, batch_neg]).ravel() > 0
 
-        # Propagate once per epoch and optimize a large sampled BPR batch. The
-        # previous mini-batch loop recomputed the entire graph hundreds of
-        # times per epoch on the full Dzen data.
         user_all, item_all = model.propagate()
         u = user_all[torch.as_tensor(batch_users, dtype=torch.long, device=device_obj)]
         p = item_all[torch.as_tensor(batch_pos, dtype=torch.long, device=device_obj)]
