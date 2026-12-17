@@ -1,0 +1,5 @@
+/zen_dataset/
+/models/artifacts/
+__pycache__/
+.ipynb_checkpoints/
+.venv/
